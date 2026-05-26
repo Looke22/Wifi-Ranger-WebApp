@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>WiFi Indoor Positioning System</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        header {
+            background: #2c3e50;
+            color: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            position: relative;
+            z-index: 1000;
+        }
+        .menu-toggle {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0.5rem;
+            display: none;
+        }
+        .container { display: flex; flex: 1; overflow: hidden; }
+        .sidebar {
+            width: 320px;
+            background: white;
+            padding: 1.5rem;
+            overflow-y: auto;
+            box-shadow: 2px 0 4px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+            position: relative;
+            z-index: 100;
+            max-height: 100vh;
+        }
+        .sidebar.collapsed { transform: translateX(-100%); }
+        .main-content {
+            flex: 1;
+            padding: 1.5rem;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            width: 100%;
+        }
+        .canvas-container {
+            position: relative;
+            overflow: hidden;
+            border: 2px solid #34495e;
+            background: #ecf0f1;
+            border-radius: 8px;
+            touch-action: none;
+            cursor: grab;
+            max-width: 100%;
+        }
+        .canvas-container.grabbing { cursor: grabbing; }
+        #canvas { display: block; transform-origin: 0 0; }
+        .zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            z-index: 10;
+        }
+        .zoom-btn {
+            width: 40px;
+            height: 40px;
+            border: none;
+            background: white;
+            border-radius: 4px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .zoom-btn:hover { background: #f0f0f0; }
+        .canvas-legend {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(255,255,255,0.92);
+            padding: 0.5rem 0.75rem;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            z-index: 10;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+        }
+        .legend-item { display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+        h2 { margin-bottom: 1rem; color: #2c3e50; font-size: 1.2rem; }
+        h3 { margin: 1rem 0 0.5rem; color: #34495e; font-size: 1rem; }
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            border-bottom: 2px solid #ecf0f1;
+            flex-wrap: wrap;
+        }
+        .tab {
+            padding: 0.5rem 1rem;
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: #7f8c8d;
+            font-weight: 500;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            font-size: 0.9rem;
+        }
+        .tab.active { color: #3498db; border-bottom-color: #3498db; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .mode-switcher {
+            display: flex;
+            gap: 0;
+            margin-bottom: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 0.5rem;
+            border: none;
+            background: #f8f9fa;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #7f8c8d;
+        }
+        .mode-btn.active { background: #3498db; color: white; }
+        .step-badge {
+            display: inline-block;
+            background: #3498db;
+            color: white;
+            width: 1.4rem;
+            height: 1.4rem;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 1.4rem;
+            font-size: 0.75rem;
+            margin-right: 0.4rem;
+        }
+        .form-group { margin-bottom: 1rem; }
+        label {
+            display: block;
+            margin-bottom: 0.3rem;
+            color: #34495e;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+        input, select {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        button {
+            padding: 0.6rem 1.2rem;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #3498db; color: white; }
+        .btn-primary:hover { background: #2980b9; }
+        .btn-success { background: #27ae60; color: white; }
+        .btn-success:hover { background: #229954; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-danger:hover { background: #c0392b; }
+        .btn-secondary { background: #95a5a6; color: white; }
+        .btn-secondary:hover { background: #7f8c8d; }
+        .toolbar { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+        .toolbar button.active { box-shadow: inset 0 0 0 2px #2c3e50; }
+        .status {
+            padding: 0.5rem;
+            border-radius: 4px;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+        }
+        .status.info { background: #d6eaf8; color: #1f618d; }
+        .status.warning { background: #fdebd0; color: #9a7b0a; }
+        .status.saved { background: #d5f4e6; color: #1e8449; }
+        .position-display {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #27ae60;
+            padding: 1rem;
+            background: #d5f4e6;
+            border-radius: 4px;
+            text-align: left;
+            line-height: 1.6;
+        }
+        .ap-item {
+            padding: 0.75rem;
+            background: #f8f9fa;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .ap-mac { font-weight: 600; color: #2c3e50; }
+        .ap-coords { font-size: 0.85rem; color: #7f8c8d; }
+        .btn-group { display: flex; gap: 0.5rem; }
+        .btn-small { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
+        .hidden { display: none !important; }
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 150;
+        }
+        .overlay.active { display: block; }
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 500;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: white;
+            border-radius: 8px;
+            padding: 1.5rem;
+            width: 90%;
+            max-width: 360px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .modal h3 { margin-top: 0; }
+        .modal-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        .modal-actions button { flex: 1; }
+        .toast-container {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            z-index: 600;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .toast {
+            padding: 0.75rem 1rem;
+            border-radius: 4px;
+            color: white;
+            font-size: 0.9rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            animation: fadeIn 0.2s ease;
+        }
+        .toast.success { background: #27ae60; }
+        .toast.error { background: #e74c3c; }
+        .toast.info { background: #3498db; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        details.advanced { margin-top: 0.5rem; font-size: 0.9rem; }
+
+        .sidebar-header {
+            display: none;
+        }
+
+        .mobile-bottom-nav {
+            display: none;
+        }
+
+        .map-quick-tools {
+            display: none;
+        }
+
+        .mobile-ap-hint,
+        .mobile-calibrate-hint {
+            display: none;
+        }
+
+        @media (min-width: 769px) {
+            .sidebar {
+                position: relative;
+                transform: none !important;
+                width: 320px;
+                height: auto;
+                max-height: none;
+            }
+            .sidebar.collapsed {
+                transform: none !important;
+            }
+            .overlay {
+                display: none !important;
+            }
+        }
+
+        @media (max-width: 768px) {
+            header {
+                padding: 0.75rem 1rem;
+                padding-top: max(0.75rem, env(safe-area-inset-top));
+            }
+            header h1 {
+                font-size: 1rem;
+                flex: 1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .menu-toggle {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 44px;
+                min-height: 44px;
+                border-radius: 8px;
+                background: rgba(255,255,255,0.1);
+            }
+            body {
+                overflow: hidden;
+                height: 100dvh;
+            }
+            .container {
+                display: block;
+                position: relative;
+                flex: 1;
+                min-height: 0;
+                width: 100%;
+            }
+            .sidebar {
+                position: fixed;
+                left: -100%;
+                top: 0;
+                width: 100%;
+                max-width: 100%;
+                height: 100%;
+                height: 100dvh;
+                z-index: 300;
+                padding: 1rem;
+                padding-top: max(1rem, env(safe-area-inset-top));
+                padding-bottom: max(5.5rem, calc(4.5rem + env(safe-area-inset-bottom)));
+                transform: none !important;
+                visibility: hidden;
+                pointer-events: none;
+                transition: none !important;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                box-shadow: none;
+            }
+            .sidebar.collapsed {
+                left: -100% !important;
+                transform: none !important;
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
+            .sidebar:not(.collapsed) {
+                left: 0;
+                transform: none !important;
+                visibility: visible;
+                pointer-events: auto;
+            }
+            .sidebar-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-bottom: 1rem;
+                padding-bottom: 0.75rem;
+                border-bottom: 2px solid #ecf0f1;
+            }
+            .sidebar-header h2 {
+                margin: 0;
+                font-size: 1.1rem;
+            }
+            .sidebar-close {
+                min-width: 44px;
+                min-height: 44px;
+                border: none;
+                background: #ecf0f1;
+                border-radius: 8px;
+                font-size: 1.25rem;
+                cursor: pointer;
+                color: #2c3e50;
+            }
+            body.sidebar-open {
+                overflow: hidden;
+            }
+            .overlay {
+                z-index: 250;
+            }
+            .main-content {
+                padding: 0;
+                flex: 1;
+                min-height: 0;
+                width: 100%;
+                overflow: hidden;
+                align-items: stretch;
+            }
+            .card {
+                padding: 0;
+                margin: 0;
+                border-radius: 0;
+                box-shadow: none;
+                height: 100%;
+                display: flex;
+                flex-direction: column;
+            }
+            .canvas-container {
+                flex: 1;
+                width: 100% !important;
+                max-width: 100%;
+                min-height: 0;
+                border-radius: 0;
+                border-left: none;
+                border-right: none;
+                border-bottom: none;
+                overflow: hidden;
+            }
+            .hide-on-mobile {
+                display: none !important;
+            }
+            .mobile-ap-hint,
+            .mobile-calibrate-hint {
+                display: block !important;
+            }
+            .zoom-controls {
+                top: 8px;
+                bottom: auto;
+                right: 8px;
+            }
+            .zoom-btn {
+                width: 48px;
+                height: 48px;
+                font-size: 1.4rem;
+            }
+            .canvas-legend {
+                font-size: 0.75rem;
+                bottom: 8px;
+                left: 8px;
+                max-width: 45%;
+            }
+            .map-quick-tools {
+                display: none !important;
+            }
+            .canvas-container {
+                touch-action: none;
+            }
+            .map-view-only-hint {
+                display: block !important;
+            }
+            .map-quick-tools button {
+                min-height: 44px;
+                padding: 0.5rem 0.75rem;
+                font-size: 0.8rem;
+                background: white;
+                color: #2c3e50;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            }
+            .map-quick-tools button.active {
+                background: #3498db;
+                color: white;
+            }
+            .tabs {
+                gap: 0.25rem;
+            }
+            .tab {
+                flex: 1;
+                text-align: center;
+                padding: 0.65rem 0.5rem;
+                min-height: 44px;
+            }
+            .toolbar button,
+            .mode-btn {
+                min-height: 44px;
+            }
+            .toolbar button {
+                flex: 1;
+                min-width: calc(50% - 0.25rem);
+            }
+            input, select, button {
+                font-size: 16px;
+            }
+            .mobile-bottom-nav {
+                display: flex;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                z-index: 200;
+                background: white;
+                border-top: 1px solid #ddd;
+                padding-bottom: env(safe-area-inset-bottom);
+                box-shadow: 0 -2px 10px rgba(0,0,0,0.08);
+            }
+            .mobile-bottom-nav button {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 0.2rem;
+                padding: 0.5rem 0.25rem;
+                min-height: 56px;
+                background: none;
+                color: #7f8c8d;
+                border-radius: 0;
+                font-size: 0.7rem;
+                font-weight: 600;
+            }
+            .mobile-bottom-nav button .nav-icon {
+                font-size: 1.25rem;
+                line-height: 1;
+            }
+            .mobile-bottom-nav button.active {
+                color: #3498db;
+                background: #ebf5fb;
+            }
+            .toast-container {
+                bottom: calc(4.5rem + env(safe-area-inset-bottom));
+                left: 1rem;
+                right: 1rem;
+            }
+            .modal {
+                max-height: 90dvh;
+                overflow-y: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <button class="menu-toggle" type="button" onclick="toggleSidebar()" aria-label="Open menu" aria-expanded="false">☰</button>
+        <h1>📡 WiFi Indoor Positioning System</h1>
+    </header>
+
+    <div class="overlay" onclick="setSidebarOpen(false)"></div>
+
+    <div class="container">
+        <aside class="sidebar collapsed" id="sidebar">
+            <div class="sidebar-header">
+                <h2>Controls</h2>
+                <button type="button" class="sidebar-close" onclick="setSidebarOpen(false)" aria-label="Close">✕</button>
+            </div>
+            <div class="tabs">
+                <button class="tab active" data-tab="setup" onclick="switchTab('setup', this)">Setup</button>
+                <button class="tab" data-tab="aps" onclick="switchTab('aps', this)">APs</button>
+                <button class="tab" data-tab="position" onclick="switchTab('position', this)">Position</button>
+            </div>
+
+            <div id="setup-tab" class="tab-content active">
+                <h2>Building Setup</h2>
+
+                <div class="mode-switcher">
+                    <button class="mode-btn active" id="modeDrawBtn" onclick="setWorkspaceMode('draw')">Blank canvas</button>
+                    <button class="mode-btn" id="modeFloorBtn" onclick="setWorkspaceMode('floorplan')">Floor plan</button>
+                </div>
+
+                <div class="form-group">
+                    <label>Building Name</label>
+                    <input type="text" id="buildingName" value="Office Floor 1">
+                </div>
+
+                <div id="drawModePanel">
+                    <div class="form-group">
+                        <label>Width (meters)</label>
+                        <input type="number" id="buildingWidth" value="20" step="0.5" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Height (meters)</label>
+                        <input type="number" id="buildingHeight" value="20" step="0.5" min="1">
+                    </div>
+                    <details class="advanced">
+                        <summary>Advanced display settings</summary>
+                        <div class="form-group" style="margin-top:0.5rem">
+                            <label>Display scale (pixels per meter)</label>
+                            <input type="number" id="buildingScale" value="20" step="1" min="1">
+                        </div>
+                    </details>
+                    <div class="status saved hidden" id="saveStatus">Saved</div>
+                </div>
+
+                <div id="floorPlanPanel" class="hidden">
+                    <p class="status info" style="margin-bottom:0.75rem">
+                        <span class="step-badge">1</span>Upload your floor plan image
+                    </p>
+                    <input type="file" id="floorPlanFile" accept="image/png,image/jpeg" style="margin-bottom:0.5rem">
+                    <button class="btn-danger btn-small" id="removeFloorPlanBtn" onclick="removeFloorPlan()" style="width:100%;margin-bottom:1rem" disabled>Remove floor plan</button>
+
+                    <p class="status info" style="margin-bottom:0.75rem">
+                        <span class="step-badge">2</span>Calibrate scale
+                    </p>
+                    <button class="btn-primary btn-small hide-on-mobile" onclick="setTool('calibrate-scale')" style="width:100%;margin-bottom:0.5rem">Draw scale line</button>
+                    <p class="status info hide-on-mobile" style="margin-bottom:0.5rem">Draw a line on the map for scale calibration.</p>
+                    <p class="status info mobile-calibrate-hint" style="margin-bottom:0.5rem">Scale calibration on the map requires a desktop browser. You can still upload a floor plan here.</p>
+                    <div class="form-group">
+                        <label>Real wall length (meters)</label>
+                        <input type="number" id="calibrationLength" value="5" step="0.1" min="0.1">
+                    </div>
+                    <div class="status info" id="calibrationFeedback">Draw a line on a known wall, then apply scale.</div>
+                    <button class="btn-success" onclick="applyCalibration()" style="width:100%;margin-bottom:1rem" id="applyScaleBtn" disabled>Apply scale</button>
+                </div>
+
+                <h3 class="hide-on-mobile">Drawing Tools</h3>
+                <div class="toolbar hide-on-mobile" id="drawToolbar">
+                    <button class="btn-primary tool-btn" data-tool="wall" onclick="setTool('wall')">Line</button>
+                    <button class="btn-primary tool-btn" data-tool="rectangle" onclick="setTool('rectangle')">Rectangle</button>
+                    <button class="btn-secondary tool-btn" data-tool="eraser" onclick="setTool('eraser')">Eraser</button>
+                    <button class="btn-secondary tool-btn" data-tool="select" onclick="setTool('select')">Pan</button>
+                    <button class="btn-secondary" onclick="undoLastShape()">Undo</button>
+                    <button class="btn-danger" onclick="clearWalls()">Clear</button>
+                </div>
+                <div class="form-group hide-on-mobile">
+                    <label>Line Thickness (meters)</label>
+                    <input type="number" id="wallThickness" value="0.2" step="0.05" min="0.05">
+                </div>
+                <div class="form-group">
+                    <label>AP &amp; device marker size: <span id="markerSizeLabel">100%</span></label>
+                    <input type="range" id="markerSize" min="25" max="150" value="100" step="5"
+                        oninput="setMarkerSize(this.value)">
+                    <small style="color:#7f8c8d;display:block;margin-top:0.25rem">Auto-scales on large maps; adjust if markers are hard to see.</small>
+                </div>
+                <div class="status info hide-on-mobile" id="drawingHint">Select a tool to start drawing</div>
+            </div>
+
+            <div id="aps-tab" class="tab-content">
+                <h2>Access Points</h2>
+                <button class="btn-primary hide-on-mobile" onclick="setTool('place-ap')" style="width:100%;margin-bottom:0.5rem">Place AP on Map</button>
+                <button class="btn-secondary hide-on-mobile" onclick="setTool('edit-ap')" style="width:100%;margin-bottom:1rem">Edit AP on Map</button>
+                <button class="btn-success" onclick="openApModal(null)" style="width:100%;margin-bottom:0.5rem">Add AP manually</button>
+                <p class="status info hide-on-mobile" style="margin-bottom:1rem">Use the map to place APs with accurate coordinates, or add them manually below.</p>
+                <p class="status info mobile-ap-hint" style="margin-bottom:1rem">Pan and pinch the map to explore. Add or edit access points using the buttons below.</p>
+                <h3>Existing APs</h3>
+                <div id="apList"></div>
+            </div>
+
+            <div id="position-tab" class="tab-content">
+                <h2>Device Position</h2>
+                <div id="positionDisplay" class="position-display">Waiting for data...</div>
+                <button class="btn-primary" onclick="fetchLatestPosition()" style="width:100%;margin-top:1rem">Refresh Position</button>
+                <h3>Trilateration Method</h3>
+                <div class="form-group">
+                    <select id="methodSelect" onchange="changeMethod()">
+                        <option value="weighted_least_squares">Weighted Least Squares</option>
+                        <option value="geometric">Pure Geometric</option>
+                        <option value="moving_average">Moving Average Filter</option>
+                    </select>
+                </div>
+                <div id="methodInfo" class="status info">Loading method info...</div>
+            </div>
+        </aside>
+
+        <main class="main-content">
+            <div class="card" style="max-width:100%">
+                <div class="canvas-container" id="canvasContainer">
+                    <div class="map-quick-tools" id="mapQuickTools">
+                        <button type="button" class="active" data-tool="select" onclick="setTool('select')">Pan</button>
+                        <button type="button" class="hide-on-mobile" data-tool="place-ap" onclick="setTool('place-ap')">+ AP</button>
+                    </div>
+                    <canvas id="canvas"></canvas>
+                    <div class="canvas-legend">
+                        <div class="legend-item"><span class="legend-dot" style="background:#3498db"></span> Access point</div>
+                        <div class="legend-item"><span class="legend-dot" style="background:#27ae60"></span> Device</div>
+                        <div class="legend-item map-view-only-hint" style="display:none;color:#7f8c8d">Pan &amp; zoom only</div>
+                    </div>
+                    <div class="zoom-controls">
+                        <button class="zoom-btn" onclick="zoomIn()">+</button>
+                        <button class="zoom-btn" onclick="zoomReset()">⊙</button>
+                        <button class="zoom-btn" onclick="zoomOut()">−</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="modal-overlay" id="apModal">
+        <div class="modal">
+            <h3 id="apModalTitle">Add Access Point</h3>
+            <div class="form-group">
+                <label>MAC Address</label>
+                <input type="text" id="modalApMac" placeholder="AA:BB:CC:DD:EE:FF">
+            </div>
+            <div class="form-group">
+                <label>SSID (optional)</label>
+                <input type="text" id="modalApSsid" placeholder="MyWiFi">
+            </div>
+            <div class="form-group">
+                <label>X (meters)</label>
+                <input type="number" id="modalApX" step="0.1">
+            </div>
+            <div class="form-group">
+                <label>Y (meters)</label>
+                <input type="number" id="modalApY" step="0.1">
+            </div>
+            <div class="status warning hidden" id="apBoundsWarning">AP is outside building bounds.</div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeApModal()">Cancel</button>
+                <button class="btn-success" onclick="saveApModal()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Main navigation">
+        <button type="button" data-tab="setup" class="active" onclick="openMobilePanel('setup')">
+            <span class="nav-icon">⚙️</span> Setup
+        </button>
+        <button type="button" data-tab="aps" onclick="openMobilePanel('aps')">
+            <span class="nav-icon">📶</span> APs
+        </button>
+        <button type="button" data-tab="position" onclick="openMobilePanel('position')">
+            <span class="nav-icon">📍</span> Position
+        </button>
+        <button type="button" data-tab="map" onclick="showMapView()">
+            <span class="nav-icon">🗺️</span> Map
+        </button>
+    </nav>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        const API_BASE = `${window.location.origin}/api`;
+        const MIN_SHAPE_SIZE = 0.1;
+        const MARKER_SIZE_STORAGE_KEY = 'wifiRangerMarkerSize';
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        let building = { width: 20, height: 20, scale: 20, layout: [], workspace_mode: 'draw' };
+        let accessPoints = [];
+        let currentTool = 'select';
+        let dragStart = null;
+        let dragCurrent = null;
+        let devicePosition = null;
+        let wallThickness = 0.2;
+        let hoveredShapeIndex = -1;
+        let currentMethod = 'weighted_least_squares';
+        let availableMethods = [];
+        let floorPlanImage = null;
+        let calibrationLine = null;
+        let editingApId = null;
+        let draggingApId = null;
+        let selectedApId = null;
+        let hasPositionData = false;
+        let positionPollInterval = null;
+        let saveBuildingTimeout = null;
+        let markerSizePercent = 100;
+
+        function loadMarkerSize() {
+            const stored = localStorage.getItem(MARKER_SIZE_STORAGE_KEY);
+            markerSizePercent = stored ? parseInt(stored, 10) : 100;
+            markerSizePercent = Math.max(25, Math.min(150, markerSizePercent));
+            const slider = document.getElementById('markerSize');
+            if (slider) slider.value = markerSizePercent;
+            updateMarkerSizeLabel();
+        }
+
+        function setMarkerSize(percent) {
+            markerSizePercent = parseInt(percent, 10);
+            localStorage.setItem(MARKER_SIZE_STORAGE_KEY, String(markerSizePercent));
+            updateMarkerSizeLabel();
+            draw();
+        }
+
+        function updateMarkerSizeLabel() {
+            const el = document.getElementById('markerSizeLabel');
+            if (el) el.textContent = markerSizePercent + '%';
+        }
+
+        /** Pixel sizes for AP/device markers; scales with map size and user slider. */
+        function getMarkerSizes() {
+            const canvasScale = building.scale || 20;
+            const autoBoost = Math.max(1, Math.min(2.5, canvasScale / 30));
+            const m = (markerSizePercent / 100) * autoBoost;
+            return {
+                apRadius: 5 * m,
+                apRing: 9 * m,
+                deviceRadius: 6 * m,
+                deviceHalo: 14 * m,
+                labelFont: Math.round(10 * m) + 'px sans-serif',
+                deviceLabelFont: 'bold ' + Math.round(11 * m) + 'px sans-serif',
+                labelOffsetX: 8 * m + 2,
+                labelOffsetY: 3 * m,
+            };
+        }
+
+        function getApHitRadiusM() {
+            const sizes = getMarkerSizes();
+            const canvasScale = building.scale || 20;
+            return Math.max(0.4, (sizes.apRadius * 1.8) / canvasScale);
+        }
+
+        let zoom = 1, panX = 0, panY = 0;
+        let isPanning = false, lastPanX = 0, lastPanY = 0;
+
+        function isFloorPlanMode() {
+            return building.workspace_mode === 'floorplan';
+        }
+
+        function isFloorPlanCalibrated() {
+            return building.floor_plan_calibrated || (building.floor_plan_meta && building.floor_plan_meta.calibrated);
+        }
+
+        function usesPixelCoords() {
+            return isFloorPlanMode() && building.has_floor_plan && !isFloorPlanCalibrated();
+        }
+
+        function getCanvasScale() {
+            if (usesPixelCoords()) return 1;
+            return building.scale;
+        }
+
+        function screenToCanvas(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scale = getCanvasScale();
+            return {
+                x: ((e.clientX - rect.left) / zoom - panX) / scale,
+                y: ((e.clientY - rect.top) / zoom - panY) / scale,
+            };
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = `toast ${type}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function isMobile() {
+            return window.innerWidth <= 768;
+        }
+
+        function mapEditingEnabled() {
+            return !isMobile();
+        }
+
+        let lastTrackedLayoutWidth = 0;
+        function shouldRelayoutForViewport() {
+            const w = Math.floor(window.visualViewport?.width || window.innerWidth);
+            if (Math.abs(w - lastTrackedLayoutWidth) < 6) return false;
+            lastTrackedLayoutWidth = w;
+            return true;
+        }
+
+        function setSidebarOpen(open) {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.querySelector('.overlay');
+            const toggle = document.querySelector('.menu-toggle');
+            sidebar.classList.toggle('collapsed', !open);
+            if (overlay) overlay.classList.toggle('active', open);
+            document.body.classList.toggle('sidebar-open', open);
+            if (toggle) {
+                toggle.textContent = open ? '✕' : '☰';
+                toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+                toggle.setAttribute('aria-expanded', String(open));
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            setSidebarOpen(sidebar.classList.contains('collapsed'));
+        }
+
+        function openMobilePanel(tabName) {
+            switchTab(tabName);
+            setSidebarOpen(true);
+            document.querySelectorAll('.mobile-bottom-nav button[data-tab]').forEach(b => {
+                b.classList.toggle('active', b.dataset.tab === tabName);
+            });
+        }
+
+        function showMapView() {
+            setSidebarOpen(false);
+            setTool('select');
+            document.querySelectorAll('.mobile-bottom-nav button').forEach(b => {
+                b.classList.toggle('active', b.dataset.tab === 'map');
+            });
+        }
+
+        function switchTab(tabName, buttonEl) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            const btn = buttonEl || document.querySelector(`.tab[data-tab="${tabName}"]`);
+            if (btn) btn.classList.add('active');
+            document.getElementById(tabName + '-tab').classList.add('active');
+            document.querySelectorAll('.mobile-bottom-nav button[data-tab]').forEach(b => {
+                b.classList.toggle('active', b.dataset.tab === tabName);
+            });
+        }
+
+        function updateToolButtons() {
+            document.querySelectorAll('.tool-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.tool === currentTool);
+            });
+            document.querySelectorAll('.map-quick-tools button').forEach(b => {
+                b.classList.toggle('active', b.dataset.tool === currentTool);
+            });
+        }
+
+        function setTool(tool) {
+            if (!mapEditingEnabled() && isCanvasInteractionTool()) {
+                return;
+            }
+            currentTool = tool;
+            updateToolButtons();
+            if (isMobile() && isCanvasInteractionTool() && tool !== 'select') {
+                setSidebarOpen(false);
+            }
+            const hint = document.getElementById('drawingHint');
+            const hints = {
+                wall: 'Click and drag to draw a wall',
+                rectangle: 'Click and drag to draw a room',
+                eraser: 'Click a shape to delete it',
+                'place-ap': 'Click the map to place an access point',
+                'edit-ap': 'Click an AP to edit, or drag to move it',
+                'calibrate-scale': 'Drag along a known wall, then enter its real length',
+                select: 'Drag to pan. Scroll to zoom.',
+            };
+            hint.textContent = hints[tool] || hints.select;
+            canvas.style.cursor = (tool === 'select') ? 'grab' : 'crosshair';
+            hoveredShapeIndex = -1;
+            draw();
+        }
+
+        function setWorkspaceMode(mode) {
+            if (mode === 'floorplan' && building.workspace_mode === 'draw' && !building.has_floor_plan) {
+                if (!confirm('Switch to floor plan mode? Upload an image to set up your space.')) return;
+            }
+            building.workspace_mode = mode;
+            document.getElementById('modeDrawBtn').classList.toggle('active', mode === 'draw');
+            document.getElementById('modeFloorBtn').classList.toggle('active', mode === 'floorplan');
+            document.getElementById('drawModePanel').classList.toggle('hidden', mode === 'floorplan');
+            document.getElementById('floorPlanPanel').classList.toggle('hidden', mode !== 'floorplan');
+            saveBuildingToServer();
+            loadFloorPlanImage();
+            resizeCanvas();
+            draw();
+        }
+
+        function syncBuildingForm() {
+            document.getElementById('buildingName').value = building.name;
+            document.getElementById('buildingWidth').value = building.width;
+            document.getElementById('buildingHeight').value = building.height;
+            document.getElementById('buildingScale').value = building.scale;
+            document.getElementById('modeDrawBtn').classList.toggle('active', building.workspace_mode !== 'floorplan');
+            document.getElementById('modeFloorBtn').classList.toggle('active', building.workspace_mode === 'floorplan');
+            document.getElementById('drawModePanel').classList.toggle('hidden', building.workspace_mode === 'floorplan');
+            document.getElementById('floorPlanPanel').classList.toggle('hidden', building.workspace_mode !== 'floorplan');
+            document.getElementById('removeFloorPlanBtn').disabled = !building.has_floor_plan;
+            document.getElementById('applyScaleBtn').disabled = !calibrationLine;
+        }
+
+        function scheduleBuildingSave() {
+            clearTimeout(saveBuildingTimeout);
+            const status = document.getElementById('saveStatus');
+            if (status) status.classList.add('hidden');
+            saveBuildingTimeout = setTimeout(saveBuildingFromForm, 600);
+        }
+
+        async function saveBuildingFromForm() {
+            if (building.workspace_mode !== 'draw') return;
+            building.name = document.getElementById('buildingName').value;
+            building.width = parseFloat(document.getElementById('buildingWidth').value);
+            building.height = parseFloat(document.getElementById('buildingHeight').value);
+            building.scale = parseFloat(document.getElementById('buildingScale').value);
+            await saveBuildingToServer();
+            const status = document.getElementById('saveStatus');
+            if (status) {
+                status.classList.remove('hidden');
+                setTimeout(() => status.classList.add('hidden'), 2000);
+            }
+        }
+
+        async function saveBuildingToServer() {
+            try {
+                const res = await fetch(`${API_BASE}/building`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(building),
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    showToast(err.error || 'Failed to save building', 'error');
+                    return;
+                }
+                building = await res.json();
+            } catch (e) {
+                showToast('Failed to save building', 'error');
+            }
+        }
+
+        async function loadBuilding() {
+            const res = await fetch(`${API_BASE}/building`);
+            building = await res.json();
+            if (!building.floor_plan_meta) building.floor_plan_meta = {};
+            syncBuildingForm();
+            await loadFloorPlanImage();
+        }
+
+        async function loadFloorPlanImage() {
+            if (!building.has_floor_plan) {
+                floorPlanImage = null;
+                return;
+            }
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => { floorPlanImage = img; resolve(); };
+                img.onerror = () => { floorPlanImage = null; resolve(); };
+                img.src = `${API_BASE}/building/floor-plan?t=${Date.now()}`;
+            });
+        }
+
+        document.getElementById('floorPlanFile').addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = async () => {
+                const form = new FormData();
+                form.append('file', file);
+                form.append('image_width_px', img.width);
+                form.append('image_height_px', img.height);
+                URL.revokeObjectURL(url);
+                try {
+                    const res = await fetch(`${API_BASE}/building/floor-plan`, { method: 'POST', body: form });
+                    if (!res.ok) {
+                        const err = await res.json();
+                        showToast(err.error || 'Upload failed', 'error');
+                        return;
+                    }
+                    building = await res.json();
+                    calibrationLine = null;
+                    syncBuildingForm();
+                    await loadFloorPlanImage();
+                    resizeCanvas();
+                    draw();
+                    showToast('Floor plan uploaded', 'success');
+                } catch (err) {
+                    showToast('Upload failed', 'error');
+                }
+            };
+            img.src = url;
+        });
+
+        async function removeFloorPlan() {
+            if (!confirm('Remove floor plan image?')) return;
+            const res = await fetch(`${API_BASE}/building/floor-plan`, { method: 'DELETE' });
+            if (res.ok) building = await res.json();
+            floorPlanImage = null;
+            calibrationLine = null;
+            document.getElementById('floorPlanFile').value = '';
+            syncBuildingForm();
+            await loadFloorPlanImage();
+            resizeCanvas();
+            draw();
+            showToast('Floor plan removed', 'info');
+        }
+
+        async function applyCalibration() {
+            if (!calibrationLine) {
+                showToast('Draw a calibration line first', 'error');
+                return;
+            }
+            const length = parseFloat(document.getElementById('calibrationLength').value);
+            if (!length || length <= 0) {
+                showToast('Enter a valid wall length', 'error');
+                return;
+            }
+            try {
+                const res = await fetch(`${API_BASE}/building`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        calibration: {
+                            calibration_line: calibrationLine,
+                            calibration_length_m: length,
+                        },
+                    }),
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    showToast(err.error || 'Calibration failed', 'error');
+                    return;
+                }
+                building = await res.json();
+                calibrationLine = null;
+                syncBuildingForm();
+                resizeCanvas();
+                draw();
+                showToast('Scale applied successfully', 'success');
+            } catch (e) {
+                showToast('Calibration failed', 'error');
+            }
+        }
+
+        function updateCalibrationFeedback() {
+            const el = document.getElementById('calibrationFeedback');
+            if (!calibrationLine) {
+                el.textContent = 'Draw a line on a known wall, then apply scale.';
+                document.getElementById('applyScaleBtn').disabled = true;
+                return;
+            }
+            const dx = calibrationLine.x2 - calibrationLine.x1;
+            const dy = calibrationLine.y2 - calibrationLine.y1;
+            const px = Math.sqrt(dx * dx + dy * dy);
+            const len = parseFloat(document.getElementById('calibrationLength').value) || 0;
+            const mpp = len > 0 && px > 0 ? len / px : 0;
+            const meta = building.floor_plan_meta || {};
+            const w = (meta.image_width_px || 0) * mpp;
+            const h = (meta.image_height_px || 0) * mpp;
+            el.textContent = `Line: ${px.toFixed(0)} px → ${len} m → building ≈ ${w.toFixed(1)} × ${h.toFixed(1)} m`;
+            document.getElementById('applyScaleBtn').disabled = px < 1;
+        }
+
+        function getMapContainerWidth() {
+            if (isMobile()) {
+                const vw = window.visualViewport?.width || window.innerWidth;
+                return Math.max(200, Math.floor(vw) - 8);
+            }
+            return canvasContainer.clientWidth - 4;
+        }
+
+        let resizeCanvasTimer = null;
+        function resizeCanvas() {
+            const containerWidth = getMapContainerWidth();
+            let baseWidth, baseHeight;
+
+            if (usesPixelCoords()) {
+                const meta = building.floor_plan_meta || {};
+                baseWidth = meta.image_width_px || building.width;
+                baseHeight = meta.image_height_px || building.height;
+            } else {
+                baseWidth = building.width * building.scale;
+                baseHeight = building.height * building.scale;
+            }
+
+            canvas.width = baseWidth;
+            canvas.height = baseHeight;
+
+            if (isMobile()) {
+                const main = document.querySelector('.main-content');
+                const card = document.querySelector('.main-content .card');
+                if (main) main.style.width = '100%';
+                if (card) card.style.width = '100%';
+                const header = document.querySelector('header');
+                const bottomNav = document.getElementById('mobileBottomNav');
+                const headerH = header ? header.offsetHeight : 56;
+                const bottomH = bottomNav ? bottomNav.offsetHeight : 56;
+                const availH = window.innerHeight - headerH - bottomH - 8;
+                const availW = containerWidth;
+                const fitScale = Math.min(availW / baseWidth, availH / baseHeight, 1);
+                if (!preserveZoomOnResize) {
+                    zoom = fitScale;
+                    panX = 0;
+                    panY = 0;
+                }
+                canvasContainer.style.width = availW + 'px';
+                canvasContainer.style.maxWidth = '100%';
+                canvasContainer.style.height = availH + 'px';
+                lastTrackedLayoutWidth = Math.floor(window.visualViewport?.width || window.innerWidth);
+            } else {
+                const fitScale = Math.min(containerWidth / baseWidth, 1);
+                if (!preserveZoomOnResize) {
+                    zoom = fitScale;
+                }
+                canvasContainer.style.width = containerWidth + 'px';
+                canvasContainer.style.height = (baseHeight * zoom) + 'px';
+            }
+            preserveZoomOnResize = false;
+            applyTransform();
+        }
+
+        function scheduleResizeCanvas() {
+            clearTimeout(resizeCanvasTimer);
+            resizeCanvasTimer = setTimeout(() => {
+                preserveZoomOnResize = isMobile();
+                resizeCanvas();
+                draw();
+            }, 200);
+        }
+
+        let preserveZoomOnResize = false;
+
+        function applyTransform() {
+            canvas.style.transform = `scale(${zoom}) translate(${panX}px, ${panY}px)`;
+        }
+
+        function zoomIn() {
+            zoom = Math.min(zoom * 1.25, 8);
+            applyTransform();
+        }
+        function zoomOut() {
+            zoom = Math.max(zoom / 1.25, 0.15);
+            applyTransform();
+        }
+        function zoomReset() {
+            panX = 0;
+            panY = 0;
+            preserveZoomOnResize = false;
+            resizeCanvas();
+            draw();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (floorPlanImage && isFloorPlanMode() && building.has_floor_plan) {
+                ctx.drawImage(floorPlanImage, 0, 0, canvas.width, canvas.height);
+            }
+
+            const showGrid = !isFloorPlanMode() || isFloorPlanCalibrated();
+            if (showGrid && !usesPixelCoords()) {
+                ctx.strokeStyle = isFloorPlanMode() ? 'rgba(213,219,219,0.5)' : '#d5dbdb';
+                ctx.lineWidth = 1;
+                const scale = building.scale;
+                for (let i = 0; i <= building.width; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(i * scale, 0);
+                    ctx.lineTo(i * scale, canvas.height);
+                    ctx.stroke();
+                }
+                for (let i = 0; i <= building.height; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, i * scale);
+                    ctx.lineTo(canvas.width, i * scale);
+                    ctx.stroke();
+                }
+            }
+
+            if (calibrationLine && usesPixelCoords()) {
+                ctx.strokeStyle = '#e67e22';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(calibrationLine.x1, calibrationLine.y1);
+                ctx.lineTo(calibrationLine.x2, calibrationLine.y2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            if (!usesPixelCoords()) {
+                building.layout.forEach((shape, index) => {
+                    const isHovered = hoveredShapeIndex === index;
+                    const scale = building.scale;
+                    if (shape.type === 'line') {
+                        const thickness = shape.thickness || 0.2;
+                        ctx.lineWidth = thickness * scale;
+                        ctx.strokeStyle = isHovered ? '#e74c3c' : '#34495e';
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(shape.x1 * scale, shape.y1 * scale);
+                        ctx.lineTo(shape.x2 * scale, shape.y2 * scale);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = isHovered ? 'rgba(231,76,60,0.7)' : 'rgba(52,73,94,0.6)';
+                        ctx.fillRect(shape.x * scale, shape.y * scale, shape.width * scale, shape.height * scale);
+                    }
+                });
+
+                if (dragStart && dragCurrent && (currentTool === 'wall' || currentTool === 'rectangle')) {
+                    ctx.globalAlpha = 0.5;
+                    const scale = building.scale;
+                    if (currentTool === 'wall') {
+                        ctx.strokeStyle = '#3498db';
+                        ctx.lineWidth = (parseFloat(document.getElementById('wallThickness').value) || 0.2) * scale;
+                        ctx.beginPath();
+                        ctx.moveTo(dragStart.x * scale, dragStart.y * scale);
+                        ctx.lineTo(dragCurrent.x * scale, dragCurrent.y * scale);
+                        ctx.stroke();
+                    } else {
+                        ctx.fillStyle = '#3498db';
+                        ctx.fillRect(
+                            Math.min(dragStart.x, dragCurrent.x) * scale,
+                            Math.min(dragStart.y, dragCurrent.y) * scale,
+                            Math.abs(dragCurrent.x - dragStart.x) * scale,
+                            Math.abs(dragCurrent.y - dragStart.y) * scale
+                        );
+                    }
+                    ctx.globalAlpha = 1;
+                }
+            }
+
+            if (!usesPixelCoords()) {
+                const scale = building.scale;
+                const markers = getMarkerSizes();
+                accessPoints.forEach(ap => {
+                    const x = ap.x * scale, y = ap.y * scale;
+                    const isSelected = ap.id === selectedApId || ap.id === draggingApId;
+                    if (isSelected) {
+                        ctx.strokeStyle = '#e67e22';
+                        ctx.lineWidth = Math.max(2, markers.apRadius * 0.2);
+                        ctx.beginPath();
+                        ctx.arc(x, y, markers.apRing, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = '#3498db';
+                    ctx.strokeStyle = '#2980b9';
+                    ctx.lineWidth = Math.max(1, markers.apRadius * 0.15);
+                    ctx.beginPath();
+                    ctx.arc(x, y, markers.apRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#2c3e50';
+                    ctx.font = markers.labelFont;
+                    ctx.fillText(
+                        ap.ssid || ap.mac_address.slice(-8),
+                        x + markers.labelOffsetX,
+                        y + markers.labelOffsetY
+                    );
+                });
+
+                if (devicePosition && devicePosition.x != null) {
+                    const x = devicePosition.x * scale, y = devicePosition.y * scale;
+                    ctx.fillStyle = 'rgba(46,204,113,0.35)';
+                    ctx.beginPath();
+                    ctx.arc(x, y, markers.deviceHalo, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#27ae60';
+                    ctx.strokeStyle = '#1e8449';
+                    ctx.lineWidth = Math.max(1, markers.deviceRadius * 0.15);
+                    ctx.beginPath();
+                    ctx.arc(x, y, markers.deviceRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.font = markers.deviceLabelFont;
+                    ctx.fillStyle = '#27ae60';
+                    ctx.fillText('Device', x + markers.labelOffsetX, y + markers.labelOffsetY);
+                }
+            }
+        }
+
+        function findShapeAtPosition(mx, my) {
+            for (let i = building.layout.length - 1; i >= 0; i--) {
+                const shape = building.layout[i];
+                if (shape.type === 'line') {
+                    if (isPointNearLine(mx, my, shape.x1, shape.y1, shape.x2, shape.y2, shape.thickness || 0.2)) return i;
+                } else if (isPointInRectangle(mx, my, shape.x, shape.y, shape.width, shape.height)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        function findApAtPosition(mx, my) {
+            const hitM = getApHitRadiusM();
+            for (let i = accessPoints.length - 1; i >= 0; i--) {
+                const ap = accessPoints[i];
+                const dx = ap.x - mx, dy = ap.y - my;
+                if (Math.sqrt(dx * dx + dy * dy) <= hitM) return ap;
+            }
+            return null;
+        }
+
+        function isPointNearLine(px, py, x1, y1, x2, y2, thickness) {
+            const A = px - x1, B = py - y1, C = x2 - x1, D = y2 - y1;
+            const lenSq = C * C + D * D;
+            let param = lenSq !== 0 ? (A * C + B * D) / lenSq : -1;
+            param = Math.max(0, Math.min(1, param));
+            const xx = x1 + param * C, yy = y1 + param * D;
+            const dist = Math.sqrt((px - xx) ** 2 + (py - yy) ** 2);
+            return dist <= thickness / 2 + 0.3;
+        }
+
+        function isPointInRectangle(px, py, x, y, w, h) {
+            return px >= x && px <= x + w && py >= y && py <= y + h;
+        }
+
+        function openApModal(ap, x, y) {
+            editingApId = ap ? ap.id : null;
+            document.getElementById('apModalTitle').textContent = ap ? 'Edit Access Point' : 'Add Access Point';
+            document.getElementById('modalApMac').value = ap ? ap.mac_address : '';
+            document.getElementById('modalApSsid').value = ap ? (ap.ssid || '') : '';
+            document.getElementById('modalApX').value = ap ? ap.x.toFixed(2) : (x != null ? x.toFixed(2) : '0');
+            document.getElementById('modalApY').value = ap ? ap.y.toFixed(2) : (y != null ? y.toFixed(2) : '0');
+            document.getElementById('apBoundsWarning').classList.add('hidden');
+            document.getElementById('apModal').classList.add('active');
+            checkApBounds();
+        }
+
+        function closeApModal() {
+            document.getElementById('apModal').classList.remove('active');
+            editingApId = null;
+        }
+
+        function checkApBounds() {
+            const x = parseFloat(document.getElementById('modalApX').value);
+            const y = parseFloat(document.getElementById('modalApY').value);
+            const warn = document.getElementById('apBoundsWarning');
+            if (x > building.width || y > building.height || x < 0 || y < 0) {
+                warn.classList.remove('hidden');
+            } else {
+                warn.classList.add('hidden');
+            }
+        }
+
+        ['modalApX', 'modalApY'].forEach(id => {
+            document.getElementById(id).addEventListener('input', checkApBounds);
+        });
+
+        async function saveApModal() {
+            const mac = document.getElementById('modalApMac').value.trim();
+            const ssid = document.getElementById('modalApSsid').value.trim();
+            const x = parseFloat(document.getElementById('modalApX').value);
+            const y = parseFloat(document.getElementById('modalApY').value);
+            if (!mac) { showToast('MAC address is required', 'error'); return; }
+
+            const payload = { mac_address: mac, ssid, x, y };
+            const url = editingApId
+                ? `${API_BASE}/access-points/${editingApId}`
+                : `${API_BASE}/access-points`;
+            const method = editingApId ? 'PUT' : 'POST';
+
+            try {
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showToast(data.error || 'Failed to save AP', 'error');
+                    return;
+                }
+                closeApModal();
+                setTool('select');
+                await loadAccessPoints();
+                showToast(editingApId ? 'Access point updated' : 'Access point added', 'success');
+            } catch (e) {
+                showToast('Failed to save AP', 'error');
+            }
+        }
+
+        async function loadAccessPoints() {
+            const res = await fetch(`${API_BASE}/access-points`);
+            accessPoints = await res.json();
+            renderAPList();
+            draw();
+        }
+
+        function renderAPList() {
+            const list = document.getElementById('apList');
+            if (!accessPoints.length) {
+                list.innerHTML = '<p style="color:#7f8c8d;font-size:0.9rem">No access points yet.</p>';
+                return;
+            }
+            list.innerHTML = accessPoints.map(ap => `
+                <div class="ap-item">
+                    <div>
+                        <div class="ap-mac">${ap.mac_address}</div>
+                        <div class="ap-coords">${ap.ssid || 'No SSID'} • (${ap.x.toFixed(1)}, ${ap.y.toFixed(1)}) m</div>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn-primary btn-small" onclick="editApById(${ap.id})">Edit</button>
+                        <button class="btn-danger btn-small" onclick="deleteAP(${ap.id})">Del</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function editApById(id) {
+            const ap = accessPoints.find(a => a.id === id);
+            if (ap) openApModal(ap);
+        }
+
+        async function deleteAP(id) {
+            if (!confirm('Delete this access point?')) return;
+            await fetch(`${API_BASE}/access-points/${id}`, { method: 'DELETE' });
+            await loadAccessPoints();
+            showToast('Access point deleted', 'info');
+        }
+
+        async function updateApPosition(id, x, y) {
+            const res = await fetch(`${API_BASE}/access-points/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ x, y }),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                const idx = accessPoints.findIndex(a => a.id === id);
+                if (idx >= 0) accessPoints[idx] = updated;
+                renderAPList();
+            }
+        }
+
+        async function fetchLatestPosition() {
+            try {
+                const res = await fetch(`${API_BASE}/position/latest`);
+                if (res.status === 404) return;
+                if (!res.ok) return;
+                devicePosition = await res.json();
+                if (!hasPositionData) {
+                    hasPositionData = true;
+                    startPositionPolling(500);
+                }
+                let html = `<strong>Position</strong><br>X: ${devicePosition.x.toFixed(2)} m<br>Y: ${devicePosition.y.toFixed(2)} m`;
+                if (devicePosition.device_name) html += `<br>Device: ${devicePosition.device_name}`;
+                if (devicePosition.confidence != null) html += `<br>Confidence: ${(devicePosition.confidence * 100).toFixed(0)}%`;
+                if (devicePosition.method) html += `<br>Method: ${getMethodName(devicePosition.method)}`;
+                if (devicePosition.timestamp) html += `<br><small>${new Date(devicePosition.timestamp).toLocaleTimeString()}</small>`;
+                document.getElementById('positionDisplay').innerHTML = html;
+                draw();
+            } catch (e) { /* idle */ }
+        }
+
+        async function loadMethod() {
+            const res = await fetch(`${API_BASE}/method`);
+            const data = await res.json();
+            currentMethod = data.method;
+            availableMethods = data.available_methods;
+            document.getElementById('methodSelect').value = currentMethod;
+            updateMethodInfo();
+        }
+
+        async function changeMethod() {
+            const newMethod = document.getElementById('methodSelect').value;
+            const res = await fetch(`${API_BASE}/method`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ method: newMethod }),
+            });
+            if (res.ok) {
+                const data = await res.json();
+                currentMethod = data.method;
+                updateMethodInfo();
+                showToast(`Method: ${getMethodName(currentMethod)}`, 'success');
+            }
+        }
+
+        function updateMethodInfo() {
+            const m = availableMethods.find(x => x.id === currentMethod);
+            if (m) {
+                document.getElementById('methodInfo').innerHTML =
+                    `<strong>${m.name}</strong><br>${m.description}<br><br><strong>Pros:</strong> ${m.pros}<br><strong>Cons:</strong> ${m.cons}`;
+            }
+        }
+
+        function getMethodName(id) {
+            const m = availableMethods.find(x => x.id === id);
+            return m ? m.name : id;
+        }
+
+        async function undoLastShape() {
+            if (!building.layout.length) return;
+            building.layout.pop();
+            await saveBuildingToServer();
+            draw();
+            showToast('Undone last shape', 'info');
+        }
+
+        function clearWalls() {
+            if (!confirm('Clear all lines and rectangles?')) return;
+            building.layout = [];
+            saveBuildingToServer();
+            draw();
+        }
+
+        function canPanWithTool() {
+            return currentTool === 'select';
+        }
+
+        function isCanvasInteractionTool() {
+            return ['wall', 'rectangle', 'calibrate-scale', 'eraser', 'place-ap', 'edit-ap'].includes(currentTool);
+        }
+
+        function getTouchDistance(touches) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        let zoomPanInitialized = false;
+        function setupZoomPan() {
+            if (zoomPanInitialized) return;
+            zoomPanInitialized = true;
+
+            let lastTouchDist = 0;
+            let touchPanning = false;
+            let touchDrawPointerId = null;
+
+            canvasContainer.addEventListener('wheel', e => {
+                e.preventDefault();
+                e.deltaY < 0 ? zoomIn() : zoomOut();
+            }, { passive: false });
+
+            const endPan = () => {
+                isPanning = false;
+                touchPanning = false;
+                canvasContainer.classList.remove('grabbing');
+            };
+
+            canvasContainer.addEventListener('mousedown', e => {
+                if (e.target !== canvasContainer) return;
+                if (canPanWithTool() || e.button === 1) {
+                    isPanning = true;
+                    lastPanX = e.clientX;
+                    lastPanY = e.clientY;
+                    canvasContainer.classList.add('grabbing');
+                }
+            });
+            canvasContainer.addEventListener('mousemove', e => {
+                if (!isPanning) return;
+                panX += (e.clientX - lastPanX) / zoom;
+                panY += (e.clientY - lastPanY) / zoom;
+                lastPanX = e.clientX;
+                lastPanY = e.clientY;
+                applyTransform();
+            });
+            canvasContainer.addEventListener('mouseup', endPan);
+            canvasContainer.addEventListener('mouseleave', endPan);
+
+            canvasContainer.addEventListener('touchstart', e => {
+                if (e.touches.length === 2) {
+                    e.preventDefault();
+                    lastTouchDist = getTouchDistance(e.touches);
+                    touchPanning = false;
+                    isPanning = false;
+                    return;
+                }
+                if (e.touches.length === 1 && currentTool === 'select' && !dragStart && !draggingApId) {
+                    touchPanning = true;
+                    lastPanX = e.touches[0].clientX;
+                    lastPanY = e.touches[0].clientY;
+                    canvasContainer.classList.add('grabbing');
+                }
+            }, { passive: false });
+
+            canvasContainer.addEventListener('touchmove', e => {
+                if (e.touches.length === 2) {
+                    e.preventDefault();
+                    const dist = getTouchDistance(e.touches);
+                    if (lastTouchDist > 0) {
+                        const ratio = dist / lastTouchDist;
+                        zoom = Math.max(0.15, Math.min(8, zoom * ratio));
+                        applyTransform();
+                    }
+                    lastTouchDist = dist;
+                    return;
+                }
+                if (touchPanning && e.touches.length === 1) {
+                    e.preventDefault();
+                    const t = e.touches[0];
+                    panX += (t.clientX - lastPanX) / zoom;
+                    panY += (t.clientY - lastPanY) / zoom;
+                    lastPanX = t.clientX;
+                    lastPanY = t.clientY;
+                    applyTransform();
+                }
+            }, { passive: false });
+
+            canvasContainer.addEventListener('touchend', e => {
+                if (e.touches.length < 2) lastTouchDist = 0;
+                if (e.touches.length === 0) endPan();
+            });
+
+            canvas.addEventListener('touchstart', e => {
+                if (!mapEditingEnabled() || e.touches.length !== 1 || !isCanvasInteractionTool()) return;
+                e.stopPropagation();
+                touchDrawPointerId = e.touches[0].identifier;
+                touchPanning = false;
+                isPanning = false;
+                handleCanvasPointerDown({
+                    clientX: e.touches[0].clientX,
+                    clientY: e.touches[0].clientY,
+                });
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', e => {
+                if (touchDrawPointerId == null) return;
+                const t = Array.from(e.touches).find(t => t.identifier === touchDrawPointerId);
+                if (!t) return;
+                const fake = { clientX: t.clientX, clientY: t.clientY };
+                handleCanvasPointerMove(fake);
+            }, { passive: true });
+
+            canvas.addEventListener('touchend', e => {
+                if (touchDrawPointerId == null) return;
+                const stillDown = Array.from(e.touches).some(t => t.identifier === touchDrawPointerId);
+                if (!stillDown) {
+                    const t = e.changedTouches[0];
+                    handleCanvasPointerUp({
+                        clientX: t ? t.clientX : lastPanX,
+                        clientY: t ? t.clientY : lastPanY,
+                    });
+                    touchDrawPointerId = null;
+                }
+            });
+        }
+
+        function handleCanvasPointerDown(e) {
+            if (!mapEditingEnabled() || isPanning) return;
+            const pos = screenToCanvas(e);
+
+            if (currentTool === 'edit-ap') {
+                const ap = findApAtPosition(pos.x, pos.y);
+                if (ap) {
+                    draggingApId = ap.id;
+                    selectedApId = ap.id;
+                    draw();
+                }
+                return;
+            }
+
+            if (currentTool === 'eraser') {
+                const idx = findShapeAtPosition(pos.x, pos.y);
+                if (idx !== -1) deleteShape(idx);
+            } else if (currentTool === 'wall' || currentTool === 'rectangle' || currentTool === 'calibrate-scale') {
+                dragStart = pos;
+                dragCurrent = pos;
+            } else if (currentTool === 'place-ap') {
+                if (usesPixelCoords()) {
+                    showToast('Calibrate scale before placing APs', 'error');
+                    return;
+                }
+                openApModal(null, pos.x, pos.y);
+            } else if (currentTool === 'select') {
+                const ap = findApAtPosition(pos.x, pos.y);
+                if (ap) openApModal(ap);
+            }
+        }
+
+        function handleCanvasPointerMove(e) {
+            if (!mapEditingEnabled()) return;
+            const pos = screenToCanvas(e);
+
+            if (draggingApId) {
+                const ap = accessPoints.find(a => a.id === draggingApId);
+                if (ap) { ap.x = pos.x; ap.y = pos.y; draw(); }
+                return;
+            }
+
+            if (dragStart && (currentTool === 'wall' || currentTool === 'rectangle' || currentTool === 'calibrate-scale')) {
+                dragCurrent = pos;
+                if (currentTool === 'calibrate-scale') {
+                    calibrationLine = { x1: dragStart.x, y1: dragStart.y, x2: pos.x, y2: pos.y };
+                    updateCalibrationFeedback();
+                }
+                draw();
+                return;
+            }
+
+            if (currentTool === 'eraser') {
+                const idx = findShapeAtPosition(pos.x, pos.y);
+                if (idx !== hoveredShapeIndex) { hoveredShapeIndex = idx; draw(); }
+            }
+        }
+
+        async function handleCanvasPointerUp(e) {
+            if (!mapEditingEnabled()) return;
+            if (draggingApId) {
+                const ap = accessPoints.find(a => a.id === draggingApId);
+                if (ap) await updateApPosition(ap.id, ap.x, ap.y);
+                draggingApId = null;
+                showToast('AP position updated', 'success');
+                return;
+            }
+
+            if (!dragStart) return;
+            const pos = screenToCanvas(e);
+
+            if (currentTool === 'calibrate-scale') {
+                calibrationLine = { x1: dragStart.x, y1: dragStart.y, x2: pos.x, y2: pos.y };
+                updateCalibrationFeedback();
+                dragStart = null;
+                dragCurrent = null;
+                draw();
+                return;
+            }
+
+            if (currentTool === 'wall' || currentTool === 'rectangle') {
+                if (usesPixelCoords()) { dragStart = null; return; }
+                const dx = Math.abs(pos.x - dragStart.x);
+                const dy = Math.abs(pos.y - dragStart.y);
+                if (Math.max(dx, dy) < MIN_SHAPE_SIZE) {
+                    dragStart = null;
+                    dragCurrent = null;
+                    return;
+                }
+                if (currentTool === 'wall') {
+                    wallThickness = parseFloat(document.getElementById('wallThickness').value) || 0.2;
+                    building.layout.push({
+                        type: 'line',
+                        x1: dragStart.x, y1: dragStart.y,
+                        x2: pos.x, y2: pos.y,
+                        thickness: wallThickness,
+                    });
+                } else {
+                    building.layout.push({
+                        type: 'rectangle',
+                        x: Math.min(dragStart.x, pos.x),
+                        y: Math.min(dragStart.y, pos.y),
+                        width: dx, height: dy,
+                    });
+                }
+                await saveBuildingToServer();
+            }
+
+            dragStart = null;
+            dragCurrent = null;
+            draw();
+        }
+
+        canvas.addEventListener('mousemove', e => {
+            if (!mapEditingEnabled()) return;
+            handleCanvasPointerMove(e);
+        });
+        canvas.addEventListener('mousedown', e => {
+            if (!mapEditingEnabled() || isPanning) return;
+            if (currentTool === 'select') {
+                const pos = screenToCanvas(e);
+                const ap = findApAtPosition(pos.x, pos.y);
+                if (ap) openApModal(ap);
+                return;
+            }
+            if (isCanvasInteractionTool()) {
+                e.stopPropagation();
+                handleCanvasPointerDown(e);
+            }
+        });
+        canvas.addEventListener('mouseup', e => {
+            if (!mapEditingEnabled()) return;
+            if (isCanvasInteractionTool() || draggingApId) {
+                e.stopPropagation();
+                handleCanvasPointerUp(e);
+            }
+        });
+
+        async function deleteShape(index) {
+            building.layout.splice(index, 1);
+            hoveredShapeIndex = -1;
+            await saveBuildingToServer();
+            draw();
+        }
+
+        document.getElementById('calibrationLength').addEventListener('input', updateCalibrationFeedback);
+        ['buildingName', 'buildingWidth', 'buildingHeight', 'buildingScale'].forEach(id => {
+            document.getElementById(id).addEventListener('input', scheduleBuildingSave);
+        });
+
+        document.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+                e.preventDefault();
+                undoLastShape();
+            }
+        });
+
+        async function init() {
+            loadMarkerSize();
+            if (isMobile()) {
+                setSidebarOpen(false);
+            } else {
+                setSidebarOpen(true);
+            }
+            await loadBuilding();
+            await loadAccessPoints();
+            await loadMethod();
+            setTool('select');
+            resizeCanvas();
+            draw();
+            setupZoomPan();
+            startPositionPolling(2000);
+            fetchLatestPosition();
+        }
+
+        function startPositionPolling(ms) {
+            if (positionPollInterval) clearInterval(positionPollInterval);
+            positionPollInterval = setInterval(fetchLatestPosition, ms);
+        }
+
+        window.addEventListener('resize', () => {
+            if (isMobile() && !shouldRelayoutForViewport()) return;
+            preserveZoomOnResize = true;
+            scheduleResizeCanvas();
+            if (isMobile()) {
+                const sidebar = document.getElementById('sidebar');
+                if (!sidebar.classList.contains('collapsed')) setSidebarOpen(false);
+            } else {
+                setSidebarOpen(true);
+            }
+        });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', () => {
+                if (!isMobile() || !shouldRelayoutForViewport()) return;
+                preserveZoomOnResize = true;
+                scheduleResizeCanvas();
+            });
+        }
+
+        init();
+    </script>
+</body>
+</html>
