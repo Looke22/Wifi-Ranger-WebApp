@@ -469,6 +469,63 @@ def get_latest_position():
     })
 
 
+@app.route('/api/positions/latest', methods=['GET'])
+def get_latest_positions():
+    """Return the most recent position for every device that has reported."""
+    rows = PositionMeasurement.query.order_by(
+        PositionMeasurement.timestamp.desc(),
+    ).all()
+
+    seen = {}
+    for row in rows:
+        meta = {}
+        if row.measurements:
+            try:
+                meta = json.loads(row.measurements)
+            except (json.JSONDecodeError, TypeError):
+                meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
+        device_name = meta.get('device_name') or 'Unknown Device'
+        if device_name in seen:
+            continue
+        seen[device_name] = {
+            'device_name': device_name,
+            'x': row.x,
+            'y': row.y,
+            'timestamp': row.timestamp.isoformat(),
+            'method': meta.get('method'),
+            'confidence': meta.get('confidence'),
+        }
+
+    return jsonify(list(seen.values()))
+
+
+@app.route('/api/positions', methods=['DELETE'])
+def clear_positions():
+    """Clear stored positions. Pass ?device_name=... to clear a single device."""
+    global position_filters
+
+    device_name = request.args.get('device_name')
+    if device_name:
+        for row in PositionMeasurement.query.all():
+            try:
+                meta = json.loads(row.measurements) if row.measurements else {}
+            except (json.JSONDecodeError, TypeError):
+                meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
+            if (meta.get('device_name') or 'Unknown Device') == device_name:
+                db.session.delete(row)
+        position_filters.pop(device_name, None)
+    else:
+        PositionMeasurement.query.delete()
+        position_filters.clear()
+
+    db.session.commit()
+    return '', 204
+
+
 @app.route('/api/method', methods=['GET'])
 def get_method():
     return jsonify({

@@ -657,7 +657,7 @@
             <div id="position-tab" class="tab-content">
                 <h2>Device Position</h2>
                 <div id="positionDisplay" class="position-display">Waiting for data...</div>
-                <button class="btn-primary" onclick="fetchLatestPosition()" style="width:100%;margin-top:1rem">Refresh Position</button>
+                <button class="btn-primary" onclick="clearPositions()" style="width:100%;margin-top:1rem">Refresh/Clear Positions</button>
                 <h3>Trilateration Method</h3>
                 <div class="form-group">
                     <select id="methodSelect" onchange="changeMethod()">
@@ -751,8 +751,39 @@
         let currentTool = 'select';
         let dragStart = null;
         let dragCurrent = null;
-        let devicePosition = null;
+        let devicePositions = {};
         let wallThickness = 0.2;
+
+        // Multi-device display: distinct color per device + fade-on-silence.
+        const DEVICE_COLORS = [
+            '#27ae60', '#2980b9', '#8e44ad', '#e67e22', '#c0392b',
+            '#16a085', '#d35400', '#2c3e50', '#f39c12', '#e84393',
+            '#00838f', '#6d4c41',
+        ];
+        const POSITION_FADE_MS = 30000;   // ease to near-invisible over 30s of silence
+        const POSITION_MIN_ALPHA = 0.1;   // kept until manually cleared, never fully gone
+
+        function getDeviceColor(name) {
+            let hash = 0;
+            for (let i = 0; i < name.length; i++) {
+                hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+            }
+            return DEVICE_COLORS[hash % DEVICE_COLORS.length];
+        }
+
+        function hexToRgba(hex, alpha) {
+            const h = hex.replace('#', '');
+            const r = parseInt(h.substring(0, 2), 16);
+            const g = parseInt(h.substring(2, 4), 16);
+            const b = parseInt(h.substring(4, 6), 16);
+            return `rgba(${r},${g},${b},${alpha})`;
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+            }[c]));
+        }
         let hoveredShapeIndex = -1;
         let currentMethod = 'weighted_least_squares';
         let availableMethods = [];
@@ -1331,23 +1362,33 @@
                     );
                 });
 
-                if (devicePosition && devicePosition.x != null) {
-                    const x = devicePosition.x * scale, y = devicePosition.y * scale;
-                    ctx.fillStyle = 'rgba(46,204,113,0.35)';
+                const nowMs = Date.now();
+                Object.values(devicePositions).forEach(dev => {
+                    if (dev.x == null) return;
+                    const x = dev.x * scale, y = dev.y * scale;
+                    const age = nowMs - (dev.lastSeen || nowMs);
+                    const t = Math.min(1, age / POSITION_FADE_MS);
+                    const alpha = 1 - (1 - POSITION_MIN_ALPHA) * t;
+                    const color = dev.color || '#27ae60';
+
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = hexToRgba(color, 0.35);
                     ctx.beginPath();
                     ctx.arc(x, y, markers.deviceHalo, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.fillStyle = '#27ae60';
-                    ctx.strokeStyle = '#1e8449';
+                    ctx.fillStyle = color;
+                    ctx.strokeStyle = '#ffffff';
                     ctx.lineWidth = Math.max(1, markers.deviceRadius * 0.15);
                     ctx.beginPath();
                     ctx.arc(x, y, markers.deviceRadius, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.stroke();
                     ctx.font = markers.deviceLabelFont;
-                    ctx.fillStyle = '#27ae60';
-                    ctx.fillText('Device', x + markers.labelOffsetX, y + markers.labelOffsetY);
-                }
+                    ctx.fillStyle = color;
+                    ctx.fillText(dev.device_name || 'Device', x + markers.labelOffsetX, y + markers.labelOffsetY);
+                    ctx.restore();
+                });
             }
         }
 
@@ -1505,24 +1546,61 @@
             }
         }
 
-        async function fetchLatestPosition() {
+        async function fetchLatestPositions() {
             try {
-                const res = await fetch(`${API_BASE}/position/latest`);
-                if (res.status === 404) return;
+                const res = await fetch(`${API_BASE}/positions/latest`);
                 if (!res.ok) return;
-                devicePosition = await res.json();
-                if (!hasPositionData) {
+                const list = await res.json();
+                const now = Date.now();
+                list.forEach(d => {
+                    const prev = devicePositions[d.device_name];
+                    // Reset the fade clock only when a fresh measurement arrives.
+                    const isNew = !prev || prev.timestamp !== d.timestamp;
+                    devicePositions[d.device_name] = {
+                        ...d,
+                        color: getDeviceColor(d.device_name),
+                        lastSeen: isNew ? now : prev.lastSeen,
+                    };
+                });
+                if (!hasPositionData && list.length) {
                     hasPositionData = true;
                     startPositionPolling(500);
                 }
-                let html = `<strong>Position</strong><br>X: ${devicePosition.x.toFixed(2)} m<br>Y: ${devicePosition.y.toFixed(2)} m`;
-                if (devicePosition.device_name) html += `<br>Device: ${devicePosition.device_name}`;
-                if (devicePosition.confidence != null) html += `<br>Confidence: ${(devicePosition.confidence * 100).toFixed(0)}%`;
-                if (devicePosition.method) html += `<br>Method: ${getMethodName(devicePosition.method)}`;
-                if (devicePosition.timestamp) html += `<br><small>${new Date(devicePosition.timestamp).toLocaleTimeString()}</small>`;
-                document.getElementById('positionDisplay').innerHTML = html;
+                renderPositionPanel();
                 draw();
             } catch (e) { /* idle */ }
+        }
+
+        function renderPositionPanel() {
+            const el = document.getElementById('positionDisplay');
+            const devices = Object.values(devicePositions);
+            if (!devices.length) {
+                el.innerHTML = 'Waiting for data...';
+                return;
+            }
+            const now = Date.now();
+            devices.sort((a, b) => a.device_name.localeCompare(b.device_name));
+            el.innerHTML = devices.map(d => {
+                const ageS = Math.max(0, Math.round((now - (d.lastSeen || now)) / 1000));
+                const seen = ageS < 2 ? 'live' : `${ageS}s ago`;
+                const conf = d.confidence != null ? ` &middot; ${(d.confidence * 100).toFixed(0)}%` : '';
+                const method = d.method ? ` &middot; ${escapeHtml(getMethodName(d.method))}` : '';
+                return `<div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px">
+                    <span style="width:11px;height:11px;border-radius:50%;background:${d.color};display:inline-block;flex:0 0 auto;margin-top:3px"></span>
+                    <span><strong>${escapeHtml(d.device_name)}</strong><br>
+                    <small>X ${d.x.toFixed(2)} m &middot; Y ${d.y.toFixed(2)} m${conf}<br>${seen}${method}</small></span>
+                </div>`;
+            }).join('');
+        }
+
+        async function clearPositions() {
+            try {
+                await fetch(`${API_BASE}/positions`, { method: 'DELETE' });
+            } catch (e) { /* ignore */ }
+            devicePositions = {};
+            renderPositionPanel();
+            draw();
+            showToast('Positions cleared', 'info');
         }
 
         async function loadMethod() {
@@ -1881,12 +1959,12 @@
             draw();
             setupZoomPan();
             startPositionPolling(2000);
-            fetchLatestPosition();
+            fetchLatestPositions();
         }
 
         function startPositionPolling(ms) {
             if (positionPollInterval) clearInterval(positionPollInterval);
-            positionPollInterval = setInterval(fetchLatestPosition, ms);
+            positionPollInterval = setInterval(fetchLatestPositions, ms);
         }
 
         window.addEventListener('resize', () => {
